@@ -12,7 +12,7 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>ContextWin</AssemblyName>
     <RootNamespace>ContextWin</RootNamespace>
-    <Version>0.2.1</Version>
+    <Version>0.4.0</Version>
     <Product>ContextWin</Product>
     <AssemblyTitle>ContextWin</AssemblyTitle>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ContextWin.IntegrationTest" />
+    <InternalsVisibleTo Include="ContextWin.SelfTest" />
     <InternalsVisibleTo Include="ContextWin.UiPreview" />
     <InternalsVisibleTo Include="ContextWin.UiSmoke" />
   </ItemGroup>

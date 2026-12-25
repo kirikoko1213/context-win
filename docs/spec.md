@@ -1,7 +1,7 @@
 # ContextWin 需求定稿
 
 > 参考：macOS 的 Contexts 3 窗口切换器（仅借鉴「按住快捷键呼出紧凑文字列表、逐项高亮切换」这一个核心体验）。
-> 状态：需求定稿；**v0.2.1 已实现**（2026-12-25，见文末「实现状态」）。v0.2.0 起强制以管理员身份运行；v0.2.1 移除了 v0.1.2 的普通权限兼容回退。
+> 状态：需求定稿；**v0.4.0 已实现**（2026-12-25，见文末「实现状态」）。v0.2.0 起强制以管理员身份运行；v0.2.1 移除了 v0.1.2 的普通权限兼容回退；v0.3.0 为面板加入毛玻璃背景；v0.4.0 加入亮/暗主题与默认开启的开机自启。
 > 日期：2026-12-25
 
 ## 1. 目标与范围
@@ -20,7 +20,9 @@ Windows 下的轻量窗口切换器：按住可配置的全局快捷键，在屏
 
 ### 本期明确不做
 
-缩略图 / 预览、搜索 / 模糊匹配 / 拼音、左侧快捷字母、侧栏编号、每窗口快捷键、触控板手势、跨虚拟桌面列表、接管系统热键、窗口分组、主题、云同步、安装包、自动更新、开机自启、多语言。
+缩略图 / 预览、搜索 / 模糊匹配 / 拼音、左侧快捷字母、侧栏编号、每窗口快捷键、触控板手势、跨虚拟桌面列表、接管系统热键、窗口分组、云同步、安装包、自动更新、多语言。
+
+> 后续变更：v0.3.0 为面板加入毛玻璃背景；v0.4.0 按用户要求加入亮/暗主题（跟随系统或手动指定）与默认开启、可在设置中开关的开机自启。
 
 ## 2. 热键
 
@@ -135,7 +137,7 @@ Windows 下的轻量窗口切换器：按住可配置的全局快捷键，在屏
 
 ## 8. 后续候选（不在本期）
 
-反向切换、缩略图、搜索与学习排序、侧栏编号与每窗口快捷键、触控板 / 屏幕边缘手势、跨虚拟桌面列表、接管系统 Alt+Tab / Win+Tab（只替换热键层）、主题与强调色配置、开机自启、安装包与自动更新、多语言、MRU 持久化。
+反向切换、缩略图、搜索与学习排序、侧栏编号与每窗口快捷键、触控板 / 屏幕边缘手势、跨虚拟桌面列表、接管系统 Alt+Tab / Win+Tab（只替换热键层）、强调色自定义、安装包与自动更新、多语言、MRU 持久化。
 
 ## 9. 决策记录
 
@@ -143,9 +145,9 @@ Windows 下的轻量窗口切换器：按住可配置的全局快捷键，在屏
 - **2026-12-25**：热键妥协——不接管系统保留热键，改用可配置的普通全局热键（`RegisterHotKey`），默认 `Ctrl+Q` / `Ctrl+Shift+Q`；换来的是去掉键盘钩子、提权、签名等全部兼容性风险。将来若要接管 Alt+Tab / Win+Tab，只替换热键层。
 - **2026-12-25**：因改用注册热键，「Shift 反向切换」本期不做（注册热键无法低成本感知额外修饰键），循环切换仍完整。
 
-## 10. 实现状态（v0.2.1，2026-12-25）
+## 10. 实现状态（v0.4.0，2026-12-25）
 
-- 源码：`src/ContextWin/`（.NET 8 + WPF，单进程托盘）；发布产物：`dist/ContextWin-v0.2.1-win-x64/ContextWin.exe`（自包含单文件，约 63 MB，无需安装运行时）。v0.2.0 的发布目录 `dist/ContextWin-win-x64/` 保留作历史版本。
+- 源码：`src/ContextWin/`（.NET 8 + WPF，单进程托盘）；发布产物：`dist/ContextWin-v0.4.0-win-x64/ContextWin.exe`（自包含单文件，约 63 MB，无需安装运行时）。更早版本的发布目录保留作历史版本。
 - 已实现：两个模式与全部交互规则；`RegisterHotKey` 注册 + 16ms 轮询修饰键/Esc（无键盘钩子）；托盘与热键录制设置窗；设置持久化与非法/重复值清洗；单实例；异常日志。
 - 实现时确认的细节：
   - 鼠标左键点击行直接提交、右键取消（规格中的可选项，已实现）。
@@ -160,4 +162,11 @@ Windows 下的轻量窗口切换器：按住可配置的全局快捷键，在屏
 - **v0.2.0 强制以管理员身份运行（用户要求）**：`app.manifest` 的 `requestedExecutionLevel` 改为 `requireAdministrator`；`App.OnStartup` 用 `WindowsPrincipal.IsInRole(WindowsBuiltInRole.Administrator)` 做运行时兜底，不是管理员则提示并退出。用户拒绝 UAC 时 Windows 不会启动进程。单实例互斥仍为 `Local\ContextWin.SingleInstance`；升级时需先退出旧版托盘实例。测试/预览项目改用 `app.tests.manifest`（asInvoker），`SelfTest`/`IntegrationTest`/`UiSmoke`/`UiPreview` 仍可在普通权限下运行。自动化环境无法代替用户点击 UAC，因此管理员启动与拒绝授权路径需手动确认；已验证构建产物与发布产物中嵌入的清单为 `requireAdministrator`，且各测试在 asInvoker 工具清单下通过。
 - **v0.2.1 移除 v0.1.2 兼容代码（用户要求）**：程序已强制以管理员身份运行，普通权限下的 UIPI 恢复回退不再需要。`ForegroundActivator` 删除了 `PostMessage(hwnd, WM_SYSCOMMAND, SC_RESTORE)` 回退和 200ms 等待循环，恢复为 `ShowWindow(SW_RESTORE/SW_SHOW)` → `SetForegroundWindow` → `AttachThreadInput` + `BringWindowToTop` → `SwitchToThisWindow` 的标准流程；`NativeMethods` 中删除 `WM_SYSCOMMAND`、`SC_RESTORE`、`SC_MINIMIZE` 常量与 `PostMessage` P/Invoke。`SelfTest` / `IntegrationTest` / `UiSmoke` / `UiPreview` 等测试工具不受影响（`UiSmoke` 不针对真实提权窗口做跨权限验证，提权窗口场景由强制管理员运行保证）。
 - 未做（留待后续）：反向切换、缩略图、搜索、侧栏编号/每窗口热键、手势、跨虚拟桌面列表、接管系统热键、主题、自启、安装包、自动更新。
-- 测试：`tests/ContextWin.SelfTest`（84 断言）、`tests/ContextWin.IntegrationTest`（62 断言）、`tests/ContextWin.UiSmoke`（13 项原生检查）、`tests/ContextWin.UiPreview`（渲染预览）。真实物理键盘触发的完整热键链路未由自动化注入验证（环境系统输入受限），需手动试按 `Ctrl+Q` / `Ctrl+Shift+Q`。
+- **v0.3.0 毛玻璃面板背景**：新增 `Services/ScreenBackdrop.cs`。面板打开时（仍处于 `Opacity=0` + `WS_EX_TRANSPARENT`、未显示旧内容时）用 `Graphics.CopyFromScreen` 截取面板矩形背后的屏幕像素；降采样到约 300px 宽（约 312×297@2x）；对 R/G/B 各做 3 遍可分离盒式模糊（近似高斯）；输出冻结的 `BitmapSource`。`OverlayWindow` 在圆角 `BaseFill` 之上叠加 `BackdropLayer`（`ImageBrush`，自动被 `CornerRadius=14` 裁剪）和 `TintLayer`（上 `#A6121317` → 下 `#B8111216` 的深色半透明渐变），再叠 `FrameBorder` 与列表；截图或模糊失败时返回 null，自动回退为原来的纯深色面板。静态取景模糊、无未公开 DWM API 依赖，支持多显示器与每显示器 DPI（按物理像素截取）。
+- 毛玻璃验证：`UiPreview` 默认渲染显示取景成功（`backdrop=312x297`）；加 `--demo-wallpaper` 时先在背后显示彩色渐变测试壁纸，渲染出紫/橙/粉的毛玻璃面板与滚动预览；`UiPreview` 仍确认打开期间 `opacity=0`、渲染后 `opacity=1`、关闭后 `opacity=0` 且窗口保持显示、前台窗口不变。首次打开约 100–120ms（含首次 Show/JIT），再次打开约 55ms（含截取、模糊、布局与滚动）。
+- **v0.4.0 亮/暗主题与开机自启**：
+  - 主题：新增 `Models/Theme.cs`（`AppTheme { Light, Dark }`、`ThemePreference { System, Light, Dark }`）与 `Services/ThemeManager.cs`。`GetSystemTheme()` 读 `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme`（1 亮 / 0 暗，缺失或异常回退暗色）。两套 `ThemePalette` 覆盖毛玻璃底色/着色渐变/描边/行文字/选中行，以及设置窗口全部控件颜色。`OverlayWindow.ThemePreference` 每次打开都重新解析主题并刷新 `Resources` 中的 DynamicResource 画刷；毛玻璃亮色使用白色半透明渐变着色（`#B8FFFFFF → #D1FFFFFF`）配深色文字，暗色沿用深色着色（`#A6121317 → #B8111216`）配浅色文字；选中行文字在两种主题下也高亮。设置窗口通过 `DynamicResource` 切换整套画刷，标题栏用 `DWMWA_USE_IMMERSIVE_DARK_MODE` 切换暗/亮，并在选择「跟随系统 / 浅色 / 深色」时即时预览。
+  - 设置项：`AppSettings` 新增 `Theme`（默认 `"System"`）与 `AutoStart`（默认 `true`）；`SettingsStore.Load()` 对旧版 settings.json 保持这两个默认值，并把非法主题归一为 `System`。设置窗口重构为「外观」「全局热键」「启动」三段；「恢复默认」重置全部三段。
+  - 开机自启：新增 `Services/AutoStartService.cs`，在当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 写入/删除名为 `ContextWin` 的字符串值（完整 exe 路径加引号）。App 每次启动按保存的 `AutoStart` 同步注册表；`TryApplySettings` 中勾选变化立即写入/删除，热键注册失败时回滚注册表修改；注册表失败时在设置窗口显示错误。由于程序强制管理员运行，Run 项在登录时启动会触发 UAC 提示。
+  - 验证：`SelfTest` 增至 108 断言（设置默认值与旧文件兼容、主题解析与调色板、隔离 HKCU 子键下的自启写入/移除/幂等）；`UiPreview` 分别渲染暗/亮覆盖层与设置窗口，`--demo-wallpaper` 下亮色毛玻璃呈现白雾渐变、暗色呈现深色毛玻璃，`overlay-preview-{dark,light}.png` 与 `settings-preview-{dark,light}.png` 视觉检查通过；`IntegrationTest` 62、`UiSmoke` 13 仍通过。UI 文案和控件完整显示，设置窗口约 462 DIP 高。
+- 测试：`tests/ContextWin.SelfTest`（108 断言）、`tests/ContextWin.IntegrationTest`（62 断言）、`tests/ContextWin.UiSmoke`（13 项原生检查）、`tests/ContextWin.UiPreview`（渲染预览）。真实物理键盘触发的完整热键链路、管理员启动/拒绝 UAC 以及实际登录时 Run 项触发 UAC 需手动确认。

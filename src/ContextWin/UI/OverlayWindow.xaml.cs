@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ContextWin.Interop;
 using ContextWin.Models;
@@ -37,6 +39,9 @@ public partial class OverlayWindow : Window, ISwitcherOverlay
 
     /// <summary>Raised when the user right-clicks the panel.</summary>
     public event Action? CancelRequested;
+
+    /// <summary>Light/dark preference; resolved against the Windows app theme on every open.</summary>
+    public ThemePreference ThemePreference { get; set; } = ThemePreference.System;
 
     public OverlayWindow()
     {
@@ -102,6 +107,9 @@ public partial class OverlayWindow : Window, ISwitcherOverlay
         int token = ++_presentToken;
         _panelOpen = true;
 
+        // Follow the selected theme (or the current Windows app theme when "System").
+        ApplyTheme(ThemeManager.Resolve(ThemePreference));
+
         // Stay invisible while the new list is installed, laid out, scrolled and positioned.
         Opacity = 0;
         SetClickThrough(false);
@@ -111,6 +119,15 @@ public partial class OverlayWindow : Window, ISwitcherOverlay
 
         Rows.ItemsSource = items;
         Rows.SelectedIndex = selectedIndex;
+
+        PanelRect rect = ComputePanelRect(widthDip, heightDip);
+
+        // Frosted glass: capture the screen area behind the panel while the panel is still
+        // invisible (Opacity 0 + WS_EX_TRANSPARENT), then blur it for the backdrop. Capture
+        // happens before Show() on the first presentation and while the shown window is
+        // transparent on later ones, so the panel never captures itself.
+        BitmapSource? backdrop = ScreenBackdrop.CaptureBlurred(rect.X, rect.Y, rect.WidthPx, rect.HeightPx);
+        ApplyBackdrop(backdrop);
 
         if (!_shownOnce)
         {
@@ -123,7 +140,7 @@ public partial class OverlayWindow : Window, ISwitcherOverlay
 
         UpdateLayout();
         ScrollSelectionIntoView(selectedIndex);
-        PositionAtCursorMonitor(widthDip, heightDip);
+        PositionPanel(rect);
 
         // DispatcherPriority.Loaded is below Render: WPF renders the complete new content to
         // the still-transparent layered window first, then the next frame turns Opacity to 1
@@ -144,6 +161,10 @@ public partial class OverlayWindow : Window, ISwitcherOverlay
         Rows.SelectedIndex = index;
         ScrollSelectionIntoView(index);
     }
+
+    // Test seam for ContextWin.UiPreview: lets the preview save the captured/blurred
+    // backdrop for visual inspection.
+    internal ImageSource? DebugBackdropImage => (BackdropLayer.Background as ImageBrush)?.ImageSource;
 
     public void HidePanel()
     {
@@ -167,18 +188,60 @@ public partial class OverlayWindow : Window, ISwitcherOverlay
         }
     }
 
-    private void PositionAtCursorMonitor(double widthDip, double heightDip)
+    private void ApplyTheme(AppTheme theme)
     {
-        if (_hwnd == IntPtr.Zero) return;
-        var monitor = GetCursorMonitor();
+        ThemePalette palette = ThemeManager.GetPalette(theme);
+        BaseFill.Background = palette.OverlayFallback;
+        TintLayer.Background = palette.OverlayTint;
+        FrameBorder.BorderBrush = palette.OverlayBorder;
+        Resources["RowAppNameBrush"] = palette.RowAppName;
+        Resources["RowTitleBrush"] = palette.RowTitle;
+        Resources["RowSelectedBackgroundBrush"] = palette.RowSelectedBackground;
+        Resources["RowSelectedAppNameBrush"] = palette.RowSelectedAppName;
+        Resources["RowSelectedTitleBrush"] = palette.RowSelectedTitle;
+    }
 
+    private void ApplyBackdrop(BitmapSource? bitmap)
+    {
+        if (bitmap == null)
+        {
+            // Fallback: solid dark panel with no tint layer (same look as before).
+            BackdropLayer.Background = null;
+            BackdropLayer.Visibility = Visibility.Collapsed;
+            TintLayer.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var brush = new ImageBrush(bitmap)
+        {
+            Stretch = Stretch.Fill,
+            AlignmentX = AlignmentX.Center,
+            AlignmentY = AlignmentY.Center,
+        };
+        brush.Freeze();
+
+        BackdropLayer.Background = brush;
+        BackdropLayer.Visibility = Visibility.Visible;
+        TintLayer.Visibility = Visibility.Visible;
+    }
+
+    private readonly record struct PanelRect(int X, int Y, int WidthPx, int HeightPx);
+
+    private static PanelRect ComputePanelRect(double widthDip, double heightDip)
+    {
+        var monitor = GetCursorMonitor();
         int widthPx = Math.Max(1, (int)Math.Round(widthDip * monitor.DpiX / 96.0));
         int heightPx = Math.Max(1, (int)Math.Round(heightDip * monitor.DpiY / 96.0));
         int x = monitor.Work.Left + (monitor.Work.Width - widthPx) / 2;
         int y = monitor.Work.Top + (monitor.Work.Height - heightPx) / 2;
+        return new PanelRect(x, y, widthPx, heightPx);
+    }
 
+    private void PositionPanel(PanelRect rect)
+    {
+        if (_hwnd == IntPtr.Zero) return;
         NativeMethods.SetWindowPos(
-            _hwnd, NativeMethods.HWND_TOPMOST, x, y, widthPx, heightPx,
+            _hwnd, NativeMethods.HWND_TOPMOST, rect.X, rect.Y, rect.WidthPx, rect.HeightPx,
             NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOOWNERZORDER);
     }
 

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Microsoft.Win32;
 using ContextWin.Models;
 using ContextWin.Services;
 
@@ -33,6 +34,8 @@ internal static class Program
     {
         HotkeyTests();
         SettingsTests();
+        ThemeTests();
+        AutoStartTests();
         Console.WriteLine($"SelfTest: {_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
     }
@@ -96,12 +99,33 @@ internal static class Program
             AppSettings defaults = store.Load();
             Eq(defaults.AllWindowsHotkey, "Ctrl+Q", "fresh load all default");
             Eq(defaults.SameAppHotkey, "Ctrl+Shift+Q", "fresh load same default");
+            Eq(defaults.Theme, "System", "fresh load theme default System");
+            Check(defaults.AutoStart, "fresh load AutoStart default true");
 
-            var custom = new AppSettings { AllWindowsHotkey = "Alt+F1", SameAppHotkey = "Ctrl+Shift+E" };
+            var custom = new AppSettings
+            {
+                AllWindowsHotkey = "Alt+F1",
+                SameAppHotkey = "Ctrl+Shift+E",
+                Theme = "Light",
+                AutoStart = false,
+            };
             Check(store.Save(custom), "save settings");
             AppSettings loaded = store.Load();
             Eq(loaded.AllWindowsHotkey, "Alt+F1", "reload all");
             Eq(loaded.SameAppHotkey, "Ctrl+Shift+E", "reload same");
+            Eq(loaded.Theme, "Light", "reload theme");
+            Check(!loaded.AutoStart, "reload AutoStart false");
+
+            // Settings written by versions before Theme/AutoStart existed must keep the defaults.
+            File.WriteAllText(store.FilePath, "{\"AllWindowsHotkey\":\"Ctrl+Alt+Q\",\"SameAppHotkey\":\"Ctrl+Alt+W\"}");
+            loaded = store.Load();
+            Eq(loaded.AllWindowsHotkey, "Ctrl+Alt+Q", "old settings keep all hotkey");
+            Eq(loaded.Theme, "System", "old settings get theme default System");
+            Check(loaded.AutoStart, "old settings get AutoStart default true");
+
+            File.WriteAllText(store.FilePath, JsonSerializer.Serialize(new AppSettings { Theme = "Neon" }));
+            loaded = store.Load();
+            Eq(loaded.Theme, "System", "invalid theme normalized to System");
 
             File.WriteAllText(store.FilePath, "{ definitely not json");
             loaded = store.Load();
@@ -145,6 +169,60 @@ internal static class Program
             catch
             {
                 // best-effort cleanup of the temp directory
+            }
+        }
+    }
+
+    private static void ThemeTests()
+    {
+        Eq(ThemeManager.ParsePreference("light"), ThemePreference.Light, "parse theme light");
+        Eq(ThemeManager.ParsePreference("DARK"), ThemePreference.Dark, "parse theme dark");
+        Eq(ThemeManager.ParsePreference("System"), ThemePreference.System, "parse theme system");
+        Eq(ThemeManager.ParsePreference("nonsense"), ThemePreference.System, "invalid theme -> system");
+        Eq(ThemeManager.ParsePreference(null), ThemePreference.System, "null theme -> system");
+
+        Eq(ThemeManager.Resolve(ThemePreference.Light), AppTheme.Light, "resolve forced light");
+        Eq(ThemeManager.Resolve(ThemePreference.Dark), AppTheme.Dark, "resolve forced dark");
+
+        ThemePalette dark = ThemeManager.GetPalette(AppTheme.Dark);
+        ThemePalette light = ThemeManager.GetPalette(AppTheme.Light);
+        Check(dark.RowTitle != light.RowTitle, "dark/light palettes provide different row title brushes");
+        Check(dark.OverlayTint != light.OverlayTint, "dark/light palettes provide different overlay tints");
+        Check(dark.WindowBackground != light.WindowBackground, "dark/light palettes provide different window backgrounds");
+        Check(dark.OverlayFallback.IsFrozen && light.OverlayFallback.IsFrozen, "palette brushes are frozen");
+    }
+
+    private static void AutoStartTests()
+    {
+        string testKey = @"Software\ContextWinSelfTest\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Check(AutoStartService.TrySet(true, testKey, "ContextWinTest", out string? error),
+                "autostart enable succeeds" + (error != null ? ": " + error : string.Empty));
+            using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(testKey))
+            {
+                string? command = key?.GetValue("ContextWinTest") as string;
+                Eq(command, "\"" + Environment.ProcessPath + "\"", "autostart stores quoted executable path");
+            }
+
+            Check(AutoStartService.TrySet(false, testKey, "ContextWinTest", out error),
+                "autostart disable succeeds" + (error != null ? ": " + error : string.Empty));
+            using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(testKey))
+            {
+                Check(key?.GetValue("ContextWinTest") == null, "autostart value removed when disabled");
+            }
+
+            Check(AutoStartService.TrySet(false, testKey, "ContextWinTest", out error), "autostart disable is idempotent");
+        }
+        finally
+        {
+            try
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(testKey, false);
+            }
+            catch
+            {
+                // best-effort cleanup of the isolated test subkey
             }
         }
     }

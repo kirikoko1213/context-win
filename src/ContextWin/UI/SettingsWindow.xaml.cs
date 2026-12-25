@@ -4,42 +4,103 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using ContextWin.Interop;
 using ContextWin.Models;
+using ContextWin.Services;
 
 namespace ContextWin.UI;
 
-/// <summary>Small modal dialog for capturing the two global hotkeys.</summary>
+/// <summary>Modal dialog for theme, global hotkeys and auto-start.</summary>
 public partial class SettingsWindow : Window
 {
-    private readonly Func<HotkeyGesture, HotkeyGesture, string?> _apply;
+    private readonly Func<HotkeyGesture, HotkeyGesture, ThemePreference, bool, string?> _apply;
     private HotkeyGesture _allWindows;
     private HotkeyGesture _sameApp;
+    private ThemePreference _themePreference;
+    private bool _loading;
+    private IntPtr _hwnd;
 
     public SettingsWindow(
         HotkeyGesture allWindows,
         HotkeyGesture sameApp,
-        Func<HotkeyGesture, HotkeyGesture, string?> apply)
+        ThemePreference themePreference,
+        bool autoStart,
+        Func<HotkeyGesture, HotkeyGesture, ThemePreference, bool, string?> apply)
     {
         InitializeComponent();
         _apply = apply;
         _allWindows = allWindows;
         _sameApp = sameApp;
+        _themePreference = themePreference;
 
         AllHotkeyBox.Text = allWindows.Display;
         SameAppHotkeyBox.Text = sameApp.Display;
 
+        _loading = true;
+        switch (themePreference)
+        {
+            case ThemePreference.Light:
+                ThemeLightRadio.IsChecked = true;
+                break;
+            case ThemePreference.Dark:
+                ThemeDarkRadio.IsChecked = true;
+                break;
+            default:
+                ThemeSystemRadio.IsChecked = true;
+                break;
+        }
+
+        AutoStartCheck.IsChecked = autoStart;
+        _loading = false;
+
+        // Apply the visual palette before the window is shown so it never flashes the wrong theme.
+        ApplyVisualTheme(ThemeManager.Resolve(_themePreference));
+
         SourceInitialized += (_, _) =>
         {
-            try
-            {
-                IntPtr hwnd = new WindowInteropHelper(this).Handle;
-                int dark = 1;
-                NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
-            }
-            catch
-            {
-                // dark title bar is cosmetic only
-            }
+            _hwnd = new WindowInteropHelper(this).Handle;
+            ApplyTitleBarTheme(ThemeManager.Resolve(_themePreference));
         };
+    }
+
+    private void ThemeSegment_OnChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        if (ReferenceEquals(sender, ThemeLightRadio))
+        {
+            _themePreference = ThemePreference.Light;
+        }
+        else if (ReferenceEquals(sender, ThemeDarkRadio))
+        {
+            _themePreference = ThemePreference.Dark;
+        }
+        else
+        {
+            _themePreference = ThemePreference.System;
+        }
+
+        // Live preview inside the dialog; the choice is saved only when the user clicks 保存.
+        ApplyVisualTheme(ThemeManager.Resolve(_themePreference));
+    }
+
+    private void ApplyVisualTheme(AppTheme theme)
+    {
+        ThemeManager.ApplySettingsResources(Resources, theme);
+        ApplyTitleBarTheme(theme);
+    }
+
+    private void ApplyTitleBarTheme(AppTheme theme)
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        try
+        {
+            int dark = theme == AppTheme.Dark ? 1 : 0;
+            NativeMethods.DwmSetWindowAttribute(
+                _hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+        }
+        catch
+        {
+            // title bar theming is cosmetic only
+        }
     }
 
     private void HotkeyBox_OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -99,10 +160,19 @@ public partial class SettingsWindow : Window
 
     private void Reset_OnClick(object sender, RoutedEventArgs e)
     {
+        // Reset every option in the dialog to its default; nothing is saved until 保存.
         _allWindows = HotkeyGesture.DefaultAllWindows;
         _sameApp = HotkeyGesture.DefaultSameApp;
         AllHotkeyBox.Text = _allWindows.Display;
         SameAppHotkeyBox.Text = _sameApp.Display;
+
+        _themePreference = ThemePreference.System;
+        _loading = true;
+        ThemeSystemRadio.IsChecked = true;
+        _loading = false;
+        AutoStartCheck.IsChecked = true;
+        ApplyVisualTheme(ThemeManager.Resolve(_themePreference));
+
         HideError();
     }
 
@@ -114,7 +184,14 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        string? error = _apply(_allWindows, _sameApp);
+        ThemePreference theme = ThemeDarkRadio.IsChecked == true
+            ? ThemePreference.Dark
+            : ThemeLightRadio.IsChecked == true
+                ? ThemePreference.Light
+                : ThemePreference.System;
+        bool autoStart = AutoStartCheck.IsChecked == true;
+
+        string? error = _apply(_allWindows, _sameApp, theme, autoStart);
         if (error != null)
         {
             ShowError(error);

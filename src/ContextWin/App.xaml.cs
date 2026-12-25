@@ -75,6 +75,14 @@ public partial class App : Application
         _settingsStore = new SettingsStore();
         _settings = _settingsStore.Load();
 
+        // Auto-start is on by default. On every startup the Run entry is kept in sync with
+        // the saved preference and with this executable's current path.
+        string? autoStartError = null;
+        if (!AutoStartService.TrySet(_settings.AutoStart, out string? autoStartMessage))
+        {
+            autoStartError = autoStartMessage;
+        }
+
         HotkeyGesture all = HotkeyGesture.Parse(_settings.AllWindowsHotkey) ?? HotkeyGesture.DefaultAllWindows;
         HotkeyGesture same = HotkeyGesture.Parse(_settings.SameAppHotkey) ?? HotkeyGesture.DefaultSameApp;
 
@@ -94,7 +102,7 @@ public partial class App : Application
         }
 
         _tracker = new WindowTracker();
-        _overlay = new OverlayWindow();
+        _overlay = new OverlayWindow { ThemePreference = ThemeManager.ParsePreference(_settings.Theme) };
         _controller = new SwitcherController(_hotkeys, new WindowEnumerator(), _tracker, new AppInfoResolver(), _overlay);
 
         _tray = new TrayIconService(ShowSettings, Shutdown);
@@ -102,6 +110,10 @@ public partial class App : Application
         if (startupError != null)
         {
             _tray.ShowBalloon("ContextWin 热键注册失败", Truncate(startupError, 240));
+        }
+        else if (autoStartError != null)
+        {
+            _tray.ShowBalloon("ContextWin 开机自启设置失败", Truncate(autoStartError, 240));
         }
         else
         {
@@ -137,7 +149,12 @@ public partial class App : Application
             ?? HotkeyGesture.Parse(_settings.SameAppHotkey)
             ?? HotkeyGesture.DefaultSameApp;
 
-        var window = new SettingsWindow(all, same, TryApplySettings);
+        var window = new SettingsWindow(
+            all,
+            same,
+            ThemeManager.ParsePreference(_settings.Theme),
+            _settings.AutoStart,
+            TryApplySettings);
         _settingsWindow = window;
         try
         {
@@ -149,18 +166,41 @@ public partial class App : Application
         }
     }
 
-    private string? TryApplySettings(HotkeyGesture all, HotkeyGesture same)
+    private string? TryApplySettings(HotkeyGesture all, HotkeyGesture same, ThemePreference theme, bool autoStart)
     {
         if (_hotkeys is null) return "内部错误：热键服务不可用。";
 
+        bool autoStartChanged = autoStart != _settings.AutoStart;
+        if (autoStartChanged && !AutoStartService.TrySet(autoStart, out string? autoStartError))
+        {
+            return autoStartError ?? "无法更新开机自启设置。";
+        }
+
         if (!_hotkeys.TrySetHotkeys(all, same, out string? error))
         {
+            // Roll back the registry change so it stays consistent with the saved settings.
+            if (autoStartChanged)
+            {
+                AutoStartService.TrySet(_settings.AutoStart, out _);
+            }
+
             return error ?? "无法注册热键。";
         }
 
         _settings.AllWindowsHotkey = all.Display;
         _settings.SameAppHotkey = same.Display;
-        _settingsStore?.Save(_settings);
+        _settings.Theme = ThemeManager.ToStorageValue(theme);
+        _settings.AutoStart = autoStart;
+        if (_overlay != null)
+        {
+            _overlay.ThemePreference = theme;
+        }
+
+        if (_settingsStore?.Save(_settings) == false)
+        {
+            return "设置已生效，但写入设置文件失败，请检查磁盘权限。";
+        }
+
         return null;
     }
 

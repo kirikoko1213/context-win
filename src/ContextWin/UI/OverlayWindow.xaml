@@ -38,7 +38,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="RowBackground" Property="Background" Value="#FF3D9A43"/>
+                                <Setter TargetName="RowBackground" Property="Background" Value="{DynamicResource RowSelectedBackgroundBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -47,61 +47,93 @@
         </Style>
     </Window.Resources>
 
-    <Border x:Name="RootBorder"
-            Background="#F0141518"
-            BorderBrush="#26FFFFFF"
-            BorderThickness="1"
-            CornerRadius="14"
-            Padding="8">
-        <ListBox x:Name="Rows"
-                 Background="Transparent"
-                 BorderThickness="0"
-                 SelectionMode="Single"
-                 Focusable="False"
-                 IsTabStop="False"
-                 HorizontalContentAlignment="Stretch"
-                 ItemContainerStyle="{StaticResource SwitcherRowStyle}"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                 ScrollViewer.CanContentScroll="True"
-                 VirtualizingPanel.IsVirtualizing="True"
-                 VirtualizingPanel.VirtualizationMode="Recycling"
-                 VirtualizingPanel.ScrollUnit="Pixel"
-                 PreviewMouseLeftButtonDown="Rows_OnPreviewMouseLeftButtonDown"
-                 PreviewMouseLeftButtonUp="Rows_OnPreviewMouseLeftButtonUp"
-                 PreviewMouseRightButtonUp="Rows_OnPreviewMouseRightButtonUp">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <Grid Height="40" Background="Transparent">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="176"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0"
-                                   Text="{Binding AppName}"
-                                   Foreground="#FFA6A7AD"
-                                   FontSize="14"
-                                   TextAlignment="Right"
+    <Grid>
+        <!-- Fallback / base fill: solid dark panel when no backdrop is available. -->
+        <Border x:Name="BaseFill" CornerRadius="14" Background="#F0141518"/>
+
+        <!-- Blurred capture of whatever is behind the panel (set from code). -->
+        <Border x:Name="BackdropLayer" CornerRadius="14" Visibility="Collapsed"/>
+
+        <!-- Translucent tint that keeps text readable over the blurred backdrop.
+             Its brush is provided by ApplyTheme (dark or light palette). -->
+        <Border x:Name="TintLayer" CornerRadius="14" Visibility="Collapsed"/>
+
+        <!-- Thin glass rim + content. -->
+        <Border x:Name="FrameBorder"
+                CornerRadius="14"
+                BorderBrush="#38FFFFFF"
+                BorderThickness="1"
+                Padding="8">
+            <ListBox x:Name="Rows"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     SelectionMode="Single"
+                     Focusable="False"
+                     IsTabStop="False"
+                     HorizontalContentAlignment="Stretch"
+                     ItemContainerStyle="{StaticResource SwitcherRowStyle}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                     ScrollViewer.CanContentScroll="True"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling"
+                     VirtualizingPanel.ScrollUnit="Pixel"
+                     PreviewMouseLeftButtonDown="Rows_OnPreviewMouseLeftButtonDown"
+                     PreviewMouseLeftButtonUp="Rows_OnPreviewMouseLeftButtonUp"
+                     PreviewMouseRightButtonUp="Rows_OnPreviewMouseRightButtonUp">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Height="40" Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="176"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding AppName}"
+                                       FontSize="14"
+                                       TextAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,10,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource RowAppNameBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource RowSelectedAppNameBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Image Grid.Column="1"
+                                   Source="{Binding Icon}"
+                                   Width="22" Height="22"
                                    VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"
-                                   Margin="0,0,10,0"/>
-                        <Image Grid.Column="1"
-                               Source="{Binding Icon}"
-                               Width="22" Height="22"
-                               VerticalAlignment="Center"
-                               Margin="0,0,12,0"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock Grid.Column="2"
-                                   Text="{Binding Title}"
-                                   Foreground="#FFF4F4F5"
-                                   FontSize="15"
-                                   VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"
-                                   Margin="0,0,10,0"/>
-                    </Grid>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
-    </Border>
+                                   Margin="0,0,12,0"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding Title}"
+                                       FontSize="15"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,10,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource RowTitleBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource RowSelectedTitleBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+    </Grid>
 </Window>

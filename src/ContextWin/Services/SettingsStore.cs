@@ -8,6 +8,12 @@ public sealed class AppSettings
 {
     public string AllWindowsHotkey { get; set; } = "Ctrl+Q";
     public string SameAppHotkey { get; set; } = "Ctrl+Shift+Q";
+
+    /// <summary>"System" (follow Windows app mode), "Light" or "Dark".</summary>
+    public string Theme { get; set; } = "System";
+
+    /// <summary>Register under HKCU\...\Run on startup (enabled by default).</summary>
+    public bool AutoStart { get; set; } = true;
 }
 
 /// <summary>Loads/saves %APPDATA%\ContextWin\settings.json.</summary>
@@ -45,6 +51,10 @@ public sealed class SettingsStore
 
         var settings = loaded ?? new AppSettings();
         var defaults = new AppSettings();
+
+        // Normalize the theme; also handles old settings files without Theme/AutoStart
+        // (property initializers keep Theme = "System" and AutoStart = true).
+        settings.Theme = ThemeManager.ToStorageValue(ThemeManager.ParsePreference(settings.Theme));
 
         if (!HotkeyGesture.TryParse(settings.AllWindowsHotkey, out var all) || !all.IsValid)
         {
