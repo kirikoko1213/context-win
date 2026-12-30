@@ -11,7 +11,7 @@ namespace ContextWin.UI;
 /// <summary>Modal dialog for theme, global hotkeys and auto-start.</summary>
 public partial class SettingsWindow : Window
 {
-    private readonly Func<HotkeyGesture, HotkeyGesture, ThemePreference, bool, string?> _apply;
+    private readonly Func<HotkeyGesture, HotkeyGesture, ThemePreference, bool, SystemShortcuts, string?> _apply;
     private HotkeyGesture _allWindows;
     private HotkeyGesture _sameApp;
     private ThemePreference _themePreference;
@@ -23,7 +23,8 @@ public partial class SettingsWindow : Window
         HotkeyGesture sameApp,
         ThemePreference themePreference,
         bool autoStart,
-        Func<HotkeyGesture, HotkeyGesture, ThemePreference, bool, string?> apply)
+        SystemShortcuts shortcuts,
+        Func<HotkeyGesture, HotkeyGesture, ThemePreference, bool, SystemShortcuts, string?> apply)
     {
         InitializeComponent();
         _apply = apply;
@@ -49,6 +50,9 @@ public partial class SettingsWindow : Window
         }
 
         AutoStartCheck.IsChecked = autoStart;
+        AltTabCheck.IsChecked = shortcuts.AltTab;
+        WinTabCheck.IsChecked = shortcuts.WinTab;
+        BlockWinStartCheck.IsChecked = shortcuts.BlockWinStart;
         _loading = false;
 
         // Apply the visual palette before the window is shown so it never flashes the wrong theme.
@@ -171,6 +175,7 @@ public partial class SettingsWindow : Window
         ThemeSystemRadio.IsChecked = true;
         _loading = false;
         AutoStartCheck.IsChecked = true;
+        AltTabCheck.IsChecked = WinTabCheck.IsChecked = BlockWinStartCheck.IsChecked = false;
         ApplyVisualTheme(ThemeManager.Resolve(_themePreference));
 
         HideError();
@@ -191,7 +196,9 @@ public partial class SettingsWindow : Window
                 : ThemePreference.System;
         bool autoStart = AutoStartCheck.IsChecked == true;
 
-        string? error = _apply(_allWindows, _sameApp, theme, autoStart);
+        string? error = _apply(_allWindows, _sameApp, theme, autoStart,
+            new SystemShortcuts(AltTabCheck.IsChecked == true, WinTabCheck.IsChecked == true,
+                BlockWinStartCheck.IsChecked == true));
         if (error != null)
         {
             ShowError(error);

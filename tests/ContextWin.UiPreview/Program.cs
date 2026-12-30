@@ -142,7 +142,8 @@ internal static class Program
                     HotkeyGesture.DefaultSameApp,
                     theme == AppTheme.Light ? ThemePreference.Light : ThemePreference.Dark,
                     true,
-                    (_, _, _, _) => null)
+                    default,
+                    (_, _, _, _, _) => null)
                 {
                     ShowActivated = false,
                     Left = 0,

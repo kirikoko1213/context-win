@@ -34,6 +34,7 @@ internal static class Program
 
     private static int Main()
     {
+        SystemShortcutCycle();
         BasicCycleAndCommit();
         SameAppMode();
         OtherHotkeyIgnoredWhileOpen();
@@ -85,6 +86,36 @@ internal static class Program
     private static IntPtr[] Handles(IReadOnlyList<SwitchItem> items) => items.Select(i => i.Handle).ToArray();
 
     private static bool Same(IntPtr[] a, params IntPtr[] b) => a.SequenceEqual(b);
+
+    private static void SystemShortcutCycle()
+    {
+        foreach (var (mode, modifier, key, count) in new[]
+        {
+            (SwitchMode.AllWindows, HotkeyGesture.ModAlt, NativeMethods.VK_LMENU, 4),
+            (SwitchMode.SameApp, HotkeyGesture.ModWin, NativeMethods.VK_RWIN, 3)
+        })
+        {
+            var s = NewScene();
+            s.SetKey(NativeMethods.VK_LCONTROL, false);
+            s.SetKey(NativeMethods.VK_LSHIFT, false);
+            s.SetKey(key, true);
+            s.Hotkeys.Press(mode, modifier);
+            s.Tick();
+            Check(s.Overlay.Visible && s.Overlay.Items.Count == count, $"{mode} held");
+            s.Hotkeys.Press(mode, modifier);
+            Eq(s.Overlay.SelectedIndex, 2, $"{mode} repeated Tab");
+            s.Hotkeys.Cancel();
+            s.Hotkeys.Press(mode, modifier);
+            Check(!s.Overlay.Visible && s.Activated.Count == 0, $"{mode} Esc suppresses repeat");
+            s.SetKey(key, false);
+            s.Tick();
+            s.SetKey(key, true);
+            s.Hotkeys.Press(mode, modifier);
+            s.SetKey(key, false);
+            s.Tick();
+            Check(s.Activated.SequenceEqual(new[] { H2 }), $"{mode} release commits");
+        }
+    }
 
     private static void BasicCycleAndCommit()
     {
@@ -378,7 +409,8 @@ internal static class Program
 
     private sealed class FakeHotkeys : IHotkeySource
     {
-        public event Action<SwitchMode>? Pressed;
+        public event Action<SwitchMode, uint?>? Pressed;
+        public event Action? CancelRequested;
 
         public Dictionary<SwitchMode, HotkeyGesture> Gestures { get; } = new()
         {
@@ -389,7 +421,8 @@ internal static class Program
         public HotkeyGesture? GestureFor(SwitchMode mode) =>
             Gestures.TryGetValue(mode, out var gesture) ? gesture : null;
 
-        public void Press(SwitchMode mode) => Pressed?.Invoke(mode);
+        public void Press(SwitchMode mode, uint? modifiers = null) => Pressed?.Invoke(mode, modifiers);
+        public void Cancel() => CancelRequested?.Invoke();
     }
 
     private sealed class FakeEnumerator : IWindowEnumerator

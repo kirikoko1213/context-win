@@ -216,6 +216,17 @@
                      PreviewKeyDown="HotkeyBox_OnPreviewKeyDown"/>
         </Grid>
 
+        <TextBlock Text="系统快捷键" FontSize="15" FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,0"/>
+        <CheckBox x:Name="AltTabCheck" Content="接管 Alt+Tab，切换所有窗口"
+                  Style="{StaticResource ThemedCheckBox}" Margin="0,8,0,0"/>
+        <CheckBox x:Name="WinTabCheck" Content="接管 Win+Tab，切换同程序窗口"
+                  Style="{StaticResource ThemedCheckBox}" Margin="0,8,0,0"/>
+        <CheckBox x:Name="BlockWinStartCheck" Content="屏蔽单按 Win 打开开始菜单（保留组合键）"
+                  Style="{StaticResource ThemedCheckBox}" Margin="0,8,0,0"/>
+        <TextBlock Text="取消勾选并保存，或退出程序，即可恢复系统功能。"
+                   Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorForegroundBrush}" FontSize="12" TextWrapping="Wrap"
                    Margin="0,10,0,0" Visibility="Collapsed"/>
 

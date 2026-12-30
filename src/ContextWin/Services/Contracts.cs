@@ -5,7 +5,8 @@ namespace ContextWin.Services;
 /// <summary>Source of global hotkey presses and the gestures currently registered.</summary>
 public interface IHotkeySource
 {
-    event Action<SwitchMode>? Pressed;
+    event Action<SwitchMode, uint?>? Pressed;
+    event Action? CancelRequested;
     HotkeyGesture? GestureFor(SwitchMode mode);
 }
 

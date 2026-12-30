@@ -6,7 +6,7 @@ using ContextWin.Models;
 namespace ContextWin.Services;
 
 /// <summary>
-/// Registers two ordinary global hotkeys through RegisterHotKey. No keyboard hooks are used.
+/// Registers two ordinary global hotkeys through RegisterHotKey. Optionally intercepts system Tab shortcuts.
 /// </summary>
 public sealed class HotkeyService : IHotkeySource, IDisposable
 {
@@ -20,7 +20,45 @@ public sealed class HotkeyService : IHotkeySource, IDisposable
     private bool _disposed;
 
     /// <summary>Raised on the UI thread when one of the registered hotkeys is pressed (including auto-repeat).</summary>
-    public event Action<SwitchMode>? Pressed;
+    public event Action<SwitchMode, uint?>? Pressed;
+    public event Action? CancelRequested;
+
+    private SystemTabHook? _hook;
+    public SystemShortcuts Shortcuts { get; private set; }
+
+    public bool TrySetShortcuts(SystemShortcuts options, out string? error)
+    {
+        error = null;
+        if (options == Shortcuts) return true;
+        if (options == default)
+        {
+            _hook?.Dispose();
+            _hook = null;
+        }
+        else
+        {
+            if (_hook == null)
+            {
+                var ui = _source.Dispatcher;
+                var hook = new SystemTabHook(
+                    (mode, modifiers) => ui.InvokeAsync(() =>
+                    {
+                        if (!_disposed && Shortcuts.Match(modifiers) == mode) Pressed?.Invoke(mode, modifiers);
+                    }),
+                    () => ui.InvokeAsync(() => CancelRequested?.Invoke()));
+                int code = hook.Start();
+                if (code != 0)
+                {
+                    error = $"无法接管系统快捷键（Win32 错误 {code}）。";
+                    return false;
+                }
+                _hook = hook;
+            }
+            _hook.Configure(options);
+        }
+        Shortcuts = options;
+        return true;
+    }
 
     public HotkeyService()
     {
@@ -49,6 +87,8 @@ public sealed class HotkeyService : IHotkeySource, IDisposable
     public bool TrySetHotkeys(HotkeyGesture allWindows, HotkeyGesture sameApp, out string? error)
     {
         error = null;
+
+        if (allWindows == _allWindows && sameApp == _sameApp) return true;
 
         if (!allWindows.IsValid || !sameApp.IsValid)
         {
@@ -124,12 +164,12 @@ public sealed class HotkeyService : IHotkeySource, IDisposable
             if (id == IdAllWindows)
             {
                 handled = true;
-                Pressed?.Invoke(SwitchMode.AllWindows);
+                Pressed?.Invoke(SwitchMode.AllWindows, null);
             }
             else if (id == IdSameApp)
             {
                 handled = true;
-                Pressed?.Invoke(SwitchMode.SameApp);
+                Pressed?.Invoke(SwitchMode.SameApp, null);
             }
         }
 
@@ -140,6 +180,7 @@ public sealed class HotkeyService : IHotkeySource, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _hook?.Dispose();
         UnregisterAll();
         _source.RemoveHook(WndProc);
         _source.Dispose();

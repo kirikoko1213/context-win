@@ -56,6 +56,7 @@ public sealed class SwitcherController : IDisposable
         _isStillValid = isStillValid ?? (h => NativeMethods.IsWindow(h) && NativeMethods.IsWindowVisible(h));
 
         _hotkeys.Pressed += OnHotkeyPressed;
+        _hotkeys.CancelRequested += CancelActive;
         _overlay.ItemPicked += OnItemPicked;
         _overlay.CancelRequested += OnCancelRequested;
 
@@ -68,7 +69,7 @@ public sealed class SwitcherController : IDisposable
 
     private bool ModifiersHeld(uint modifiers) => KeyState.AreModifiersHeld(modifiers, _isKeyDown);
 
-    private void OnHotkeyPressed(SwitchMode mode)
+    private void OnHotkeyPressed(SwitchMode mode, uint? systemModifiers = null)
     {
         if (_disposed) return;
         if (_suppressUntilReleased) return;
@@ -83,14 +84,12 @@ public sealed class SwitcherController : IDisposable
             return;
         }
 
-        Open(mode);
+        Open(mode, systemModifiers);
     }
 
-    private void Open(SwitchMode mode)
+    private void Open(SwitchMode mode, uint? systemModifiers)
     {
-        HotkeyGesture? gesture = _hotkeys.GestureFor(mode);
-        if (gesture is not { } g) return;
-        uint modifiers = g.Modifiers;
+        if ((systemModifiers ?? _hotkeys.GestureFor(mode)?.Modifiers) is not uint modifiers) return;
 
         // Make sure the MRU head is the current foreground window before snapshotting.
         _tracker.ObserveForeground();
@@ -288,6 +287,7 @@ public sealed class SwitcherController : IDisposable
         _disposed = true;
         _timer.Stop();
         _hotkeys.Pressed -= OnHotkeyPressed;
+        _hotkeys.CancelRequested -= CancelActive;
         _overlay.ItemPicked -= OnItemPicked;
         _overlay.CancelRequested -= OnCancelRequested;
     }

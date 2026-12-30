@@ -6,6 +6,9 @@ namespace ContextWin.Services;
 
 public sealed class AppSettings
 {
+    public bool CaptureAltTab { get; set; }
+    public bool CaptureWinTab { get; set; }
+    public bool BlockWinStart { get; set; }
     public string AllWindowsHotkey { get; set; } = "Ctrl+Q";
     public string SameAppHotkey { get; set; } = "Ctrl+Shift+Q";
 

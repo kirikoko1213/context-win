@@ -33,6 +33,17 @@ internal static class Program
     private static int Main()
     {
         HotkeyTests();
+        foreach (bool alt in new[] { false, true })
+        foreach (bool win in new[] { false, true })
+        {
+            var options = new SystemShortcuts(alt, win);
+            for (uint mask = 0; mask < 16; mask++)
+            {
+                SwitchMode? expected = mask == 1 && alt ? SwitchMode.AllWindows :
+                    mask == 8 && win ? SwitchMode.SameApp : null;
+                Eq(options.Match(mask), expected, $"AltTab={alt} WinTab={win} modifiers={mask}");
+            }
+        }
         SettingsTests();
         ThemeTests();
         AutoStartTests();
@@ -102,10 +113,13 @@ internal static class Program
             Eq(defaults.Theme, "System", "fresh load theme default System");
             Check(defaults.AutoStart, "fresh load AutoStart default true");
 
+            Check(!defaults.CaptureAltTab && !defaults.CaptureWinTab, "system shortcuts off by default");
             var custom = new AppSettings
             {
                 AllWindowsHotkey = "Alt+F1",
                 SameAppHotkey = "Ctrl+Shift+E",
+                BlockWinStart = true,
+                CaptureAltTab = true,
                 Theme = "Light",
                 AutoStart = false,
             };
@@ -116,10 +130,19 @@ internal static class Program
             Eq(loaded.Theme, "Light", "reload theme");
             Check(!loaded.AutoStart, "reload AutoStart false");
 
+            Check(loaded.BlockWinStart && !defaults.BlockWinStart, "enable blocking standalone Win");
+            Check(loaded.CaptureAltTab && !loaded.CaptureWinTab, "reload only Alt+Tab");
+            loaded.CaptureAltTab = false;
+            loaded.CaptureWinTab = true;
+            Check(store.Save(loaded), "save only Win+Tab");
+            loaded = store.Load();
+            Check(!loaded.CaptureAltTab && loaded.CaptureWinTab, "reload only Win+Tab");
+
             // Settings written by versions before Theme/AutoStart existed must keep the defaults.
             File.WriteAllText(store.FilePath, "{\"AllWindowsHotkey\":\"Ctrl+Alt+Q\",\"SameAppHotkey\":\"Ctrl+Alt+W\"}");
             loaded = store.Load();
             Eq(loaded.AllWindowsHotkey, "Ctrl+Alt+Q", "old settings keep all hotkey");
+            Check(!loaded.CaptureAltTab && !loaded.CaptureWinTab, "old settings leave both shortcuts off");
             Eq(loaded.Theme, "System", "old settings get theme default System");
             Check(loaded.AutoStart, "old settings get AutoStart default true");
 
