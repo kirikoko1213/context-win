@@ -44,7 +44,7 @@ internal static class Program
         InvalidTargetsAreSkipped();
         ClickPicksAndSuppressesUntilRelease();
         MissingGestureIsIgnored();
-        SameAppSingleWindowIsNoOp();
+        SameAppSingleWindowShowsPanel();
         ReleasingEitherSameAppModifierCommits();
         MissingForegroundBehaviour();
         MruUpdatesAfterCommit();
@@ -289,7 +289,7 @@ internal static class Program
         Check(!s.Overlay.Visible && s.Overlay.PresentCount == 0, "no gesture registered -> no panel");
     }
 
-    private static void SameAppSingleWindowIsNoOp()
+    private static void SameAppSingleWindowShowsPanel()
     {
         var s = new Scene();
         s.AddWindow(H1, "X one", PidX, "app:x", "XApp");
@@ -301,11 +301,20 @@ internal static class Program
         s.Valid.UnionWith(new[] { H1, H3 });
 
         s.Press(SwitchMode.SameApp);
-        Check(!s.Overlay.Visible && s.Overlay.PresentCount == 0, "B single-window program -> no panel");
+        Check(s.Overlay.Visible && Same(Handles(s.Overlay.Items), H1), "B: show only the current app's single window");
+        Eq(s.Overlay.SelectedIndex, 0, "B: highlight sole window");
+        s.Press(SwitchMode.SameApp);
+        Eq(s.Overlay.SelectedIndex, 0, "B: repeated press keeps sole window selected");
         s.SetKey(NativeMethods.VK_LCONTROL, false);
         s.SetKey(NativeMethods.VK_LSHIFT, false);
         s.Tick();
-        Check(s.Activated.Count == 0, "B single-window program -> release does nothing");
+        Check(!s.Overlay.Visible && s.Activated.SequenceEqual(new[] { H1 }), "B: release stays on current window");
+
+        s.SetKey(NativeMethods.VK_LWIN, true);
+        s.Hotkeys.Press(SwitchMode.SameApp, HotkeyGesture.ModWin);
+        Check(s.Overlay.Visible && Same(Handles(s.Overlay.Items), H1), "B: Win+Tab shows sole window");
+        s.Hotkeys.Cancel();
+        Check(!s.Overlay.Visible && s.Activated.Count == 1, "B: Esc closes without another activation");
     }
 
     private static void ReleasingEitherSameAppModifierCommits()

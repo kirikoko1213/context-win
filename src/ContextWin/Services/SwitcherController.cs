@@ -133,8 +133,7 @@ public sealed class SwitcherController : IDisposable
                 .ToList();
         }
 
-        // One entry means there is nothing to switch to: do not show the panel.
-        if (items.Count <= 1) return;
+        if (items.Count == 0 || (mode == SwitchMode.AllWindows && items.Count == 1)) return;
 
         int currentIndex = items.FindIndex(i => i.Handle == foreground);
         int selectedIndex = currentIndex >= 0 ? (currentIndex + 1) % items.Count : 0;
